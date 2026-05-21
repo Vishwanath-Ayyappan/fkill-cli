@@ -6,12 +6,22 @@ import delay from 'delay';
 import noopProcess from 'noop-process';
 import {processExists} from 'process-exists';
 import getPort from 'get-port';
+import FuzzySearch from 'fuzzy-search';
+import {filterAndSortProcesses, groupProcessesByName, isProcessGroup} from './interactive.js';
 
 const noopProcessKilled = async (t, pid) => {
 	// Ensure the noop process has time to exit
 	await delay(100);
 	t.false(await processExists(pid));
 };
+
+const createProcess = options => ({
+	name: 'node',
+	pid: 1,
+	cmd: 'node server.js',
+	ports: [],
+	...options,
+});
 
 test('main', async t => {
 	const {stdout} = await execa('./cli.js', ['--version']);
@@ -96,4 +106,44 @@ if (process.platform !== 'win32') {
 test('silent flag with -s shortflag works', async t => {
 	const {exitCode} = await execa('./cli.js', ['-s', '--force', ':1337']);
 	t.is(exitCode, 0);
+});
+
+test('groups processes with the same name', t => {
+	const groupedProcesses = groupProcessesByName([
+		createProcess({pid: 101}),
+		createProcess({pid: 102}),
+		createProcess({name: 'Safari', pid: 201, cmd: 'Safari'}),
+	]);
+
+	t.is(groupedProcesses.length, 2);
+
+	const nodeGroup = groupedProcesses.find(process_ => isProcessGroup(process_));
+	t.truthy(nodeGroup);
+	t.is(nodeGroup.name, 'node');
+	t.deepEqual(nodeGroup.processes.map(process_ => process_.pid), [101, 102]);
+});
+
+test('interactive filtering groups duplicate process names and hides helper processes', t => {
+	const processes = [
+		createProcess({pid: 101}),
+		createProcess({pid: 102}),
+		createProcess({name: 'Google Chrome Helper', pid: 301, cmd: 'Google Chrome Helper'}),
+	];
+	const searcher = new FuzzySearch(processes, ['name'], {caseSensitive: false});
+	const matchingProcesses = filterAndSortProcesses(processes, 'node', searcher, {});
+
+	t.is(matchingProcesses.length, 1);
+	t.true(isProcessGroup(matchingProcesses[0]));
+	t.deepEqual(matchingProcesses[0].processes.map(process_ => process_.pid), [101, 102]);
+});
+
+test('interactive filtering returns an individual PID match', t => {
+	const processes = [
+		createProcess({pid: 101}),
+		createProcess({pid: 102}),
+	];
+	const searcher = new FuzzySearch(processes, ['name'], {caseSensitive: false});
+	const matchingProcesses = filterAndSortProcesses(processes, '101', searcher, {});
+
+	t.deepEqual(matchingProcesses.map(process_ => process_.pid), [101]);
 });

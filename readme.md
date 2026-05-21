@@ -44,6 +44,7 @@ $ fkill --help
 	Run without arguments to use the interactive interface.
 	In interactive mode, 🚦n% indicates high CPU usage and 🐏n% indicates high memory usage.
 	Supports fuzzy search in the interactive mode.
+	Interactive mode groups processes with the same name.
 
 	The process name is case-insensitive by default.
 ```
